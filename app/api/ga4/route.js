@@ -17,6 +17,7 @@ export async function GET(request) {
       trafficRows: [],
       audienceRows: [],
       voucherRows: [],
+      retentionRows: [],
       demo: true,
     });
   }
@@ -31,8 +32,7 @@ export async function GET(request) {
 
     const dateRanges = [{ startDate, endDate }];
 
-    const [trafficRes, audienceRes, voucherRes] = await Promise.all([
-      // 1. 4-Pillar Attribution & Customer Journey Report
+    const [trafficRes, audienceRes, voucherRes, retentionRes] = await Promise.all([
       analyticsDataClient.runReport({
         property: `properties/${propertyId}`,
         dateRanges,
@@ -54,7 +54,6 @@ export async function GET(request) {
         limit: 500,
       }),
 
-      // 2. Audience Segmentation Report (Country, Device, New vs Returning)
       analyticsDataClient.runReport({
         property: `properties/${propertyId}`,
         dateRanges,
@@ -67,13 +66,13 @@ export async function GET(request) {
         metrics: [
           { name: 'sessions' },
           { name: 'engagedSessions' },
+          { name: 'checkouts' },
           { name: 'ecommercePurchases' },
           { name: 'purchaseRevenue' },
         ],
         limit: 300,
       }),
 
-      // 3. Checkout Voucher Attribution Report
       analyticsDataClient.runReport({
         property: `properties/${propertyId}`,
         dateRanges,
@@ -89,6 +88,23 @@ export async function GET(request) {
         ],
         limit: 250,
       }),
+
+      analyticsDataClient.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges,
+        dimensions: [
+          { name: 'newVsReturning' },
+          { name: 'sessionMedium' },
+          { name: 'sessionCampaignName' },
+          { name: 'landingPage' },
+        ],
+        metrics: [
+          { name: 'sessions' },
+          { name: 'ecommercePurchases' },
+          { name: 'purchaseRevenue' },
+        ],
+        limit: 300,
+      }),
     ]);
 
     return NextResponse.json({
@@ -96,6 +112,7 @@ export async function GET(request) {
       trafficRows: trafficRes[0]?.rows || [],
       audienceRows: audienceRes[0]?.rows || [],
       voucherRows: voucherRes[0]?.rows || [],
+      retentionRows: retentionRes[0]?.rows || [],
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
