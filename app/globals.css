@@ -1,8 +1,7 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 body {
-  background-color: #f8fafc;
+  background-color: #f1f5f9;
   color: #0f172a;
+  margin: 0;
 }
