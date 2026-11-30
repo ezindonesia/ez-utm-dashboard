@@ -5,16 +5,20 @@ import {
   Link2,
   Copy,
   Check,
-  BarChart3,
-  Ticket,
-  Upload,
-  Globe,
   Sparkles,
   RefreshCw,
   Calendar,
   Layers,
   Repeat,
-  Users,
+  Globe,
+  Compass,
+  Heart,
+  Upload,
+  Search,
+  ArrowUpRight,
+  Ticket,
+  Smartphone,
+  Wifi,
 } from 'lucide-react';
 
 function formatDateISO(date) {
@@ -31,9 +35,10 @@ function getPresetDates(preset) {
 }
 
 export default function UTMFunnelDashboard() {
-  const [activeTab, setActiveTab] = useState('pulse');
+  const [activeView, setActiveView] = useState('overview');
   const [brandFilter, setBrandFilter] = useState('All');
   const [pillarFilter, setPillarFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [datePreset, setDatePreset] = useState('30d');
   const [startDate, setStartDate] = useState(() => getPresetDates('30d').startDate);
@@ -48,6 +53,7 @@ export default function UTMFunnelDashboard() {
   const [liveSocialPosts, setLiveSocialPosts] = useState([]);
   const [csvSocialPosts, setCsvSocialPosts] = useState([]);
   const [connectedSocial, setConnectedSocial] = useState({});
+  const [plannerConnected, setPlannerConnected] = useState(false);
 
   const [loadingLive, setLoadingLive] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
@@ -55,6 +61,7 @@ export default function UTMFunnelDashboard() {
   const [importText, setImportText] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Link & QR Builder State
   const [formBrand, setFormBrand] = useState('EZ eSIM');
   const [formPlacement, setFormPlacement] = useState('caption');
   const [formSource, setFormSource] = useState('instagram');
@@ -129,6 +136,7 @@ export default function UTMFunnelDashboard() {
 
       setLinks(Array.isArray(linksData.links) ? linksData.links : []);
       setPlannerRows(Array.isArray(plannerData.rows) ? plannerData.rows : []);
+      setPlannerConnected(Boolean(plannerData.connected));
       setLiveSocialPosts(Array.isArray(socialData.items) ? socialData.items : []);
       setConnectedSocial(socialData.connectedPlatforms || {});
 
@@ -207,10 +215,17 @@ export default function UTMFunnelDashboard() {
   }, [loadLiveData]);
 
   const allSocialPosts = useMemo(() => {
-    return [...liveSocialPosts, ...csvSocialPosts].filter(
-      (p) => brandFilter === 'All' || p.brand === brandFilter
-    );
-  }, [liveSocialPosts, csvSocialPosts, brandFilter]);
+    return [...liveSocialPosts, ...csvSocialPosts].filter((p) => {
+      const brandOk = brandFilter === 'All' || p.brand === brandFilter;
+      const q = searchQuery.toLowerCase();
+      const searchOk =
+        !q ||
+        (p.postTitle || '').toLowerCase().includes(q) ||
+        (p.matchedSlug || '').toLowerCase().includes(q) ||
+        (p.platform || '').toLowerCase().includes(q);
+      return brandOk && searchOk;
+    });
+  }, [liveSocialPosts, csvSocialPosts, brandFilter, searchQuery]);
 
   const socialTotals = useMemo(() => {
     return allSocialPosts.reduce(
@@ -226,7 +241,7 @@ export default function UTMFunnelDashboard() {
   const joinedCampaignItems = useMemo(() => {
     const plannerMap = new Map(plannerRows.map((p) => [p.slug.toLowerCase(), p]));
     const socialBySlug = new Map();
-    allSocialPosts.forEach((post) => {
+    [...liveSocialPosts, ...csvSocialPosts].forEach((post) => {
       if (post.matchedSlug) {
         socialBySlug.set(post.matchedSlug.toLowerCase(), post);
       }
@@ -242,9 +257,9 @@ export default function UTMFunnelDashboard() {
       .map((slug) => {
         const link = links.find((l) => l.slug?.toLowerCase() === slug);
         const sheet = plannerMap.get(slug) || {
-          umbrella_theme: 'Unmapped in Sheet',
+          umbrella_theme: 'Always-On / Direct',
           fmea_id: '-',
-          usp_angle: 'General',
+          usp_angle: 'Brand & Product',
           format: link?.placement || 'Link',
           trend_status: '-',
         };
@@ -273,7 +288,6 @@ export default function UTMFunnelDashboard() {
           brand: link?.brand || detectBrand(sheet.brand || slug),
           surface: link?.placement || 'caption',
           umbrella_theme: sheet.umbrella_theme,
-          fmea_id: sheet.fmea_id,
           usp_angle: sheet.usp_angle,
           format: sheet.format,
           views: social?.views || 0,
@@ -286,15 +300,21 @@ export default function UTMFunnelDashboard() {
         };
       })
       .filter((item) => brandFilter === 'All' || item.brand === brandFilter);
-  }, [links, plannerRows, journeyPaths, allSocialPosts, brandFilter]);
+  }, [links, plannerRows, journeyPaths, liveSocialPosts, csvSocialPosts, brandFilter]);
 
   const filteredJourneys = useMemo(() => {
     return journeyPaths.filter((j) => {
       const brandOk = brandFilter === 'All' || j.brand === brandFilter;
       const pillarOk = pillarFilter === 'all' || j.pillar === pillarFilter;
-      return brandOk && pillarOk;
+      const q = searchQuery.toLowerCase();
+      const searchOk =
+        !q ||
+        j.utm_campaign.toLowerCase().includes(q) ||
+        j.utm_source.toLowerCase().includes(q) ||
+        j.landing_page.toLowerCase().includes(q);
+      return brandOk && pillarOk && searchOk;
     });
-  }, [journeyPaths, brandFilter, pillarFilter]);
+  }, [journeyPaths, brandFilter, pillarFilter, searchQuery]);
 
   const pulseMetrics = useMemo(() => {
     const totals = filteredJourneys.reduce(
@@ -316,10 +336,10 @@ export default function UTMFunnelDashboard() {
       totals.purchases > 0 ? Math.round((fullPriceOrders / totals.purchases) * 100) : 100;
 
     const pillars = {
-      paid: { label: '1. Paid Ads', sessions: 0, orders: 0, revenue: 0 },
-      organic_social: { label: '2. Organic Social & Email', sessions: 0, orders: 0, revenue: 0 },
-      offline: { label: '3. Offline & QR', sessions: 0, orders: 0, revenue: 0 },
-      baseline: { label: '4. "Outside" Baseline', sessions: 0, orders: 0, revenue: 0 },
+      paid: { label: 'Paid Ads', color: 'bg-violet-500', badge: 'bg-violet-50 text-violet-700', sessions: 0, orders: 0, revenue: 0 },
+      organic_social: { label: 'Organic Social & Email', color: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700', sessions: 0, orders: 0, revenue: 0 },
+      offline: { label: 'Offline & QR', color: 'bg-amber-500', badge: 'bg-amber-50 text-amber-700', sessions: 0, orders: 0, revenue: 0 },
+      baseline: { label: '"Outside" Baseline', color: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700', sessions: 0, orders: 0, revenue: 0 },
     };
 
     journeyPaths
@@ -331,8 +351,18 @@ export default function UTMFunnelDashboard() {
         b.revenue += j.revenue;
       });
 
-    return { ...totals, voucherOrders, fullPriceOrders, fullPriceRatio, pillars };
-  }, [filteredJourneys, journeyPaths, vouchers, brandFilter]);
+    const totalPillarSessions = Object.values(pillars).reduce((s, p) => s + p.sessions, 0) || 1;
+
+    return {
+      ...totals,
+      voucherOrders,
+      fullPriceOrders,
+      fullPriceRatio,
+      pillars,
+      totalPillarSessions,
+      totalClicks: links.reduce((s, l) => s + (l.clicks || 0), 0),
+    };
+  }, [filteredJourneys, journeyPaths, vouchers, brandFilter, links]);
 
   const themeLeaderboard = useMemo(() => {
     const groups = {};
@@ -360,10 +390,10 @@ export default function UTMFunnelDashboard() {
 
   const surfaceBreakdown = useMemo(() => {
     const surfaces = {
-      bio: { label: 'Profile Bio / Linktree', clicks: 0, sessions: 0, orders: 0, revenue: 0 },
-      caption: { label: 'Post Caption / Reel CTA', clicks: 0, sessions: 0, orders: 0, revenue: 0 },
-      qr: { label: 'Offline QR / Booth / Insert', clicks: 0, sessions: 0, orders: 0, revenue: 0 },
-      email: { label: 'Lifecycle Email CTA', clicks: 0, sessions: 0, orders: 0, revenue: 0 },
+      bio: { label: 'Profile Bio & Linktree', desc: 'Always-on profile traffic', clicks: 0, orders: 0, revenue: 0 },
+      caption: { label: 'Post Caption & Reel CTA', desc: 'Campaign story & video links', clicks: 0, orders: 0, revenue: 0 },
+      qr: { label: 'Offline QR & Booths', desc: 'Physical flyers & airport stands', clicks: 0, orders: 0, revenue: 0 },
+      email: { label: 'Lifecycle Email Flows', desc: 'Setup, top-up & win-back CTAs', clicks: 0, orders: 0, revenue: 0 },
     };
 
     joinedCampaignItems.forEach((item) => {
@@ -376,7 +406,6 @@ export default function UTMFunnelDashboard() {
         ? 'email'
         : 'caption';
       surfaces[key].clicks += item.clicks;
-      surfaces[key].sessions += item.sessions;
       surfaces[key].orders += item.purchases;
       surfaces[key].revenue += item.revenue;
     });
@@ -396,9 +425,9 @@ export default function UTMFunnelDashboard() {
     );
 
     const cohorts = {
-      winback_30d: { label: '30-Day Win-Back', sessions: 0, orders: 0, revenue: 0 },
-      winback_60d: { label: '60-Day Win-Back', sessions: 0, orders: 0, revenue: 0 },
-      winback_90d: { label: '90-Day Win-Back', sessions: 0, orders: 0, revenue: 0 },
+      winback_30d: { label: '30-Day Win-Back', tag: 'Early Repeaters', sessions: 0, orders: 0, revenue: 0 },
+      winback_60d: { label: '60-Day Win-Back', tag: 'Seasonal Travelers', sessions: 0, orders: 0, revenue: 0 },
+      winback_90d: { label: '90-Day Win-Back', tag: 'Quarterly Returners', sessions: 0, orders: 0, revenue: 0 },
     };
 
     retentionRows.forEach((r) => {
@@ -449,7 +478,7 @@ export default function UTMFunnelDashboard() {
     });
 
     return {
-      countries: Object.entries(byCountry).sort((a, b) => b[1].sessions - a[1].sessions).slice(0, 8),
+      countries: Object.entries(byCountry).sort((a, b) => b[1].sessions - a[1].sessions).slice(0, 7),
       devices: Object.entries(byDevice).sort((a, b) => b[1].sessions - a[1].sessions),
     };
   }, [audienceSegments]);
@@ -518,713 +547,927 @@ export default function UTMFunnelDashboard() {
     setShowImportModal(false);
   };
 
+  const funnelSteps = [
+    { label: 'Social Reach & Post Views', value: socialTotals.views, color: 'bg-rose-500' },
+    { label: 'Tracked Link & QR Clicks', value: pulseMetrics.totalClicks, color: 'bg-violet-500' },
+    { label: 'global-ez.com Website Sessions', value: pulseMetrics.sessions, color: 'bg-indigo-500' },
+    { label: 'Engaged Plan Views', value: pulseMetrics.engaged, color: 'bg-sky-500' },
+    { label: 'Completed Orders', value: pulseMetrics.purchases, color: 'bg-emerald-500' },
+  ];
+  const maxFunnel = Math.max(...funnelSteps.map((f) => f.value), 1);
+
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans">
-      <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+    <div className="min-h-screen bg-[#FAF9F6] text-slate-800 flex flex-col lg:flex-row font-sans">
+      {/* LEFT BRAND STUDIO SIDEBAR */}
+      <aside className="w-full lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200/80 flex flex-col justify-between shrink-0">
+        <div className="p-5 space-y-6">
+          {/* Brand Logo */}
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-base">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-rose-500 text-white flex items-center justify-center font-bold text-base shadow-sm">
               EZ
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-bold text-base tracking-tight">Global-EZ Command Center</h1>
-                <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  GA4 + Supabase Live
-                </span>
-                {connectedSocial.igEsim && (
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    IG eSIM Connected
-                  </span>
-                )}
-                {connectedSocial.igMobile && (
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    IG Mobile Connected
-                  </span>
-                )}
-                {connectedSocial.threadsEsim && (
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    Threads Connected
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Unified Acquisition, Social Reach, Sheet Planner &amp; Retention &rarr; global-ez.com
-              </p>
+              <div className="font-bold text-sm tracking-tight text-slate-900">Global-EZ Studio</div>
+              <div className="text-[11px] text-slate-400">Growth &amp; Brand Hub</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
-              {['All', 'EZ eSIM', 'EZ Mobile'].map((b) => (
+          {/* Primary 4 Navigation Views */}
+          <nav className="space-y-1">
+            {[
+              { id: 'overview', label: 'Command Pulse', sub: 'Funnel & 4 pillars', icon: Compass },
+              { id: 'content', label: 'Content & Campaigns', sub: 'Social reach & sheet', icon: Heart },
+              { id: 'audience', label: 'Audience & Retention', sub: 'Win-backs, QR & promos', icon: Repeat },
+              { id: 'links', label: 'Links & QR Studio', sub: 'Create & manage slugs', icon: Link2 },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
                 <button
-                  key={b}
-                  onClick={() => setBrandFilter(b)}
-                  className={`px-2.5 py-1 rounded-md font-medium transition ${
-                    brandFilter === b ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  key={item.id}
+                  onClick={() => setActiveView(item.id)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 transition ${
+                    active
+                      ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  {b}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs">
-              <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-              {['7d', '30d', '90d'].map((p) => (
-                <button
-                  key={p}
-                  onClick={() => handlePresetChange(p)}
-                  className={`px-2 py-0.5 rounded uppercase font-medium ${
-                    datePreset === p ? 'bg-slate-700 text-white' : 'text-slate-400'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setDatePreset('custom');
-                  setStartDate(e.target.value);
-                }}
-                className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[11px]"
-              />
-              <span className="text-slate-500">&rarr;</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setDatePreset('custom');
-                  setEndDate(e.target.value);
-                }}
-                className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[11px]"
-              />
-              <button
-                onClick={loadLiveData}
-                className="ml-1 px-2 py-1 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-medium flex items-center gap-1"
-              >
-                <RefreshCw className={`w-3 h-3 ${loadingLive ? 'animate-spin' : ''}`} />
-                Sync
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-5 text-xs font-semibold border-t border-slate-800 overflow-x-auto">
-          {[
-            { id: 'pulse', label: 'A. Executive Pulse', icon: BarChart3 },
-            { id: 'social', label: 'B. Social Content & Reach', icon: Users },
-            { id: 'campaigns', label: 'C. Sheet Themes & USPs', icon: Layers },
-            { id: 'surfaces', label: 'D. Surfaces & Vouchers', icon: Ticket },
-            { id: 'retention', label: 'E. Retention & Top-Ups', icon: Repeat },
-            { id: 'matrix', label: 'F. Country & Device', icon: Globe },
-            { id: 'builder', label: '+ Links & QR Builder', icon: Link2 },
-          ].map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                className={`py-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition ${
-                  activeTab === t.id
-                    ? 'border-indigo-500 text-white'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* TAB A: EXECUTIVE PULSE & 4 ACQUISITION PILLARS */}
-        {activeTab === 'pulse' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">global-ez.com Sessions</div>
-                <div className="text-2xl font-bold mt-1">{pulseMetrics.sessions.toLocaleString()}</div>
-                <div className="text-[11px] text-slate-400 mt-1">{startDate} &rarr; {endDate}</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Engaged Sessions</div>
-                <div className="text-2xl font-bold text-indigo-700 mt-1">
-                  {pulseMetrics.engaged.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  {pulseMetrics.sessions ? Math.round((pulseMetrics.engaged / pulseMetrics.sessions) * 100) : 0}% engagement rate
-                </div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Completed Orders</div>
-                <div className="text-2xl font-bold mt-1">{pulseMetrics.purchases.toLocaleString()}</div>
-                <div className="text-[11px] text-slate-400 mt-1">{pulseMetrics.fullPriceRatio}% full-price</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Attributed Revenue</div>
-                <div className="text-2xl font-bold text-emerald-700 mt-1">
-                  ${pulseMetrics.revenue.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">GA4 ecommerce</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm col-span-2 lg:col-span-1">
-                <div className="text-xs text-slate-500 font-medium">Tracked Link / QR Clicks</div>
-                <div className="text-2xl font-bold mt-1">
-                  {links.reduce((s, l) => s + (l.clicks || 0), 0).toLocaleString()}
-                </div>
-                <div className="text-[11px] text-indigo-600 mt-1">{links.length} active /r/ slugs</div>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {Object.entries(pulseMetrics.pillars).map(([key, p]) => (
-                <div
-                  key={key}
-                  onClick={() => setPillarFilter(pillarFilter === key ? 'all' : key)}
-                  className={`bg-white p-5 rounded-xl border cursor-pointer transition shadow-sm ${
-                    pillarFilter === key ? 'border-indigo-600 ring-2 ring-indigo-600/10' : 'border-slate-200'
-                  }`}
-                >
-                  <div className="text-xs font-bold text-slate-700">{p.label}</div>
-                  <div className="text-2xl font-bold mt-2">{p.sessions.toLocaleString()}</div>
-                  <div className="text-xs text-slate-500 mt-1">
-                    {p.orders} orders &bull; <strong className="text-emerald-700">${p.revenue.toLocaleString()}</strong>
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <div>
+                    <div className="text-xs leading-tight">{item.label}</div>
+                    <div className="text-[10px] text-slate-400 font-normal mt-0.5">{item.sub}</div>
                   </div>
-                </div>
-              ))}
-            </div>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold text-sm">GA4 Traffic &amp; Conversion Paths (Historical + Live)</h2>
-                  <p className="text-xs text-slate-500">Click any pillar card above to filter</p>
-                </div>
-                {pillarFilter !== 'all' && (
+        {/* Live Data Stream Status Pill Box */}
+        <div className="p-5 border-t border-slate-100 hidden lg:block space-y-2.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Connected Pipes
+          </div>
+          <div className="space-y-1.5 text-xs">
+            {[
+              { label: 'GA4 Ecommerce', ok: journeyPaths.length > 0 },
+              { label: 'Supabase Links', ok: true },
+              { label: 'IG eSIM', ok: connectedSocial.igEsim },
+              { label: 'IG Mobile', ok: connectedSocial.igMobile },
+              { label: 'Threads eSIM', ok: connectedSocial.threadsEsim },
+              { label: 'Planner Sheet', ok: plannerConnected },
+            ].map((pipe) => (
+              <div key={pipe.label} className="flex items-center justify-between text-slate-600">
+                <span>{pipe.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    pipe.ok ? 'bg-emerald-500' : 'bg-slate-300'
+                  }`}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT WORKSPACE */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Filter & Calendar Bar */}
+        <header className="bg-white/80 backdrop-blur-md border-b border-slate-200/70 sticky top-0 z-20 px-4 sm:px-8 py-3.5">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            {/* Brand Switcher Pills */}
+            <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-full">
+              {[
+                { id: 'All', label: 'All Brands', icon: Globe },
+                { id: 'EZ eSIM', label: 'EZ eSIM', icon: Wifi },
+                { id: 'EZ Mobile', label: 'EZ Mobile', icon: Smartphone },
+              ].map((b) => {
+                const Icon = b.icon;
+                const active = brandFilter === b.id;
+                return (
                   <button
-                    onClick={() => setPillarFilter('all')}
-                    className="text-xs text-indigo-600 font-semibold"
+                    key={b.id}
+                    onClick={() => setBrandFilter(b.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
                   >
-                    Reset Filter
+                    <Icon className="w-3.5 h-3.5 text-indigo-500" />
+                    {b.label}
                   </button>
-                )}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Channel</th>
-                      <th className="py-3 px-4">Source / Medium</th>
-                      <th className="py-3 px-4">Campaign / Content</th>
-                      <th className="py-3 px-4">Landing Page</th>
-                      <th className="py-3 px-4 text-right">Sessions</th>
-                      <th className="py-3 px-4 text-right">Orders</th>
-                      <th className="py-3 px-4 text-right">Revenue</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredJourneys.slice(0, 60).map((j) => (
-                      <tr key={j.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-4 font-semibold">{j.channelGroup}</td>
-                        <td className="py-2.5 px-4">{j.utm_source} / {j.utm_medium}</td>
-                        <td className="py-2.5 px-4 font-mono text-slate-600">
-                          {j.utm_campaign} &bull; {j.utm_content}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono text-indigo-600">{j.landing_page}</td>
-                        <td className="py-2.5 px-4 text-right font-semibold">{j.sessions}</td>
-                        <td className="py-2.5 px-4 text-right font-semibold">{j.purchases}</td>
-                        <td className="py-2.5 px-4 text-right font-bold text-emerald-700">
-                          ${j.revenue.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB B: SOCIAL CONTENT, REACH & ENGAGEMENT (INSTAGRAM, THREADS & TIKTOK) */}
-        {activeTab === 'social' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Total Post Views</div>
-                <div className="text-2xl font-bold mt-1">{socialTotals.views.toLocaleString()}</div>
-                <div className="text-[11px] text-slate-400 mt-1">{allSocialPosts.length} posts loaded</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Total Reach</div>
-                <div className="text-2xl font-bold text-indigo-700 mt-1">
-                  {socialTotals.reach.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">Unique accounts reached</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Total Engagement</div>
-                <div className="text-2xl font-bold text-emerald-700 mt-1">
-                  {socialTotals.engagement.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">Saves + Shares + Likes + Comments</div>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs text-slate-500 font-medium">Avg Resonance Rate</div>
-                <div className="text-2xl font-bold mt-1">
-                  {socialTotals.views > 0
-                    ? ((socialTotals.engagement / socialTotals.views) * 100).toFixed(2)
-                    : '0.00'}
-                  %
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">Engagement / Views</div>
-              </div>
+                );
+              })}
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-sm">All Social Content (Instagram, Threads &amp; TikTok)</h2>
-                  <p className="text-xs text-slate-500">
-                    Historical &amp; live posts from Meta APIs + TikTok CSV uploads
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowImportModal(true)}
-                  className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium flex items-center gap-1.5"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Import TikTok CSV
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Brand &amp; Platform</th>
-                      <th className="py-3 px-4">Post Caption / Title</th>
-                      <th className="py-3 px-4">Slug</th>
-                      <th className="py-3 px-4 text-right">Views</th>
-                      <th className="py-3 px-4 text-right">Reach</th>
-                      <th className="py-3 px-4 text-right">Engagement</th>
-                      <th className="py-3 px-4 text-right">Resonance %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {allSocialPosts.length > 0 ? (
-                      allSocialPosts.map((post) => (
-                        <tr key={post.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4 font-semibold capitalize">
-                            {post.brand} &bull; {post.platform}
-                          </td>
-                          <td className="py-2.5 px-4 max-w-md truncate">{post.postTitle}</td>
-                          <td className="py-2.5 px-4 font-mono text-indigo-600">
-                            {post.matchedSlug || '—'}
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-semibold">
-                            {(post.views || 0).toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            {(post.reach || 0).toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            {(post.savesShares || 0).toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-bold text-indigo-600">
-                            {post.resonanceRate}%
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-400">
-                          No social posts returned from <code>/api/social</code> yet. Open{' '}
-                          <a href="/api/social" target="_blank" className="text-indigo-600 underline">
-                            /api/social
-                          </a>{' '}
-                          to inspect the raw Meta API response.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB C: UMBRELLA CAMPAIGN & USP LEADERBOARD */}
-        {activeTab === 'campaigns' && (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-sm">Umbrella Campaign &amp; USP Angle Leaderboard</h2>
-                <p className="text-xs text-slate-500">
-                  Joined by <code>slug</code> across Google Sheet Planner, Meta APIs, Supabase &amp; GA4
-                </p>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">Umbrella Theme</th>
-                    <th className="py-3 px-4">USP Angle</th>
-                    <th className="py-3 px-4 text-right">Post Views</th>
-                    <th className="py-3 px-4 text-right">Link Clicks</th>
-                    <th className="py-3 px-4 text-right">Checkouts</th>
-                    <th className="py-3 px-4 text-right">Orders</th>
-                    <th className="py-3 px-4 text-right">Revenue</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {themeLeaderboard.length > 0 ? (
-                    themeLeaderboard.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 font-bold">{row.theme}</td>
-                        <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">
-                            {row.usp}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right">{row.views.toLocaleString()}</td>
-                        <td className="py-3 px-4 text-right font-semibold">{row.clicks.toLocaleString()}</td>
-                        <td className="py-3 px-4 text-right">{row.checkouts}</td>
-                        <td className="py-3 px-4 text-right font-semibold">{row.orders}</td>
-                        <td className="py-3 px-4 text-right font-bold text-emerald-700">
-                          ${row.revenue.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400">
-                        Add <code>GOOGLE_SHEET_PLANNER_CSV_URL</code> in Netlify or create your first <code>/r/[slug]</code> links to see grouped theme performance.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB D: MULTI-SURFACE ENTRY & PROMO TESTER */}
-        {activeTab === 'surfaces' && (
-          <div className="space-y-6">
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {surfaceBreakdown.map((s) => (
-                <div key={s.label} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <div className="text-xs font-bold text-slate-700">{s.label}</div>
-                  <div className="text-2xl font-bold mt-2">{s.clicks.toLocaleString()} clicks</div>
-                  <div className="text-xs text-slate-500 mt-1">
-                    {s.orders} orders &bull; <strong className="text-emerald-700">${s.revenue.toLocaleString()}</strong>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-200">
-                <h2 className="font-bold text-sm">Voucher-Assisted vs. Full-Price Orders (GA4 order_coupon)</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Voucher Code</th>
-                      <th className="py-3 px-4">Driving Source / Campaign</th>
-                      <th className="py-3 px-4 text-right">Redemptions</th>
-                      <th className="py-3 px-4 text-right">Revenue</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {vouchers.length > 0 ? (
-                      vouchers.map((v, i) => (
-                        <tr key={i} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4 font-mono font-bold text-indigo-600">{v.code}</td>
-                          <td className="py-2.5 px-4">{v.source} / {v.campaign}</td>
-                          <td className="py-2.5 px-4 text-right font-semibold">{v.uses}</td>
-                          <td className="py-2.5 px-4 text-right font-bold text-emerald-700">
-                            ${v.revenue.toLocaleString()}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-400">
-                          No promo code redemptions in this date range ({pulseMetrics.fullPriceRatio}% full-price orders).
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB E: FULL-JOURNEY RETENTION & TOP-UP TRACKER */}
-        {activeTab === 'retention' && (
-          <div className="space-y-6">
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs font-bold text-indigo-600 uppercase">Returning Customers (GA4)</div>
-                <div className="text-2xl font-bold mt-2">
-                  {retentionStats.returningTotals.orders} Repeat Orders
-                </div>
-                <div className="text-xs text-slate-500 mt-1">
-                  {retentionStats.returningTotals.sessions.toLocaleString()} returning sessions &bull;{' '}
-                  <strong className="text-emerald-700">
-                    ${retentionStats.returningTotals.revenue.toLocaleString()}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="text-xs font-bold text-emerald-600 uppercase">Top-Up Funnel (/topup)</div>
-                <div className="text-2xl font-bold mt-2">{retentionStats.topUps.orders} Top-Up Orders</div>
-                <div className="text-xs text-slate-500 mt-1">
-                  {retentionStats.topUps.sessions.toLocaleString()} top-up page sessions &bull;{' '}
-                  <strong className="text-emerald-700">
-                    ${retentionStats.topUps.revenue.toLocaleString()}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h2 className="font-bold text-sm mb-4">Lifecycle Email Win-Back Cohorts (30d / 60d / 90d)</h2>
-              <div className="grid sm:grid-cols-3 gap-4">
-                {retentionStats.cohorts.map((c) => (
-                  <div key={c.label} className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="text-xs font-bold text-slate-700">{c.label}</div>
-                    <div className="text-xl font-bold mt-1">${c.revenue.toLocaleString()}</div>
-                    <div className="text-xs text-slate-500 mt-1">
-                      {c.sessions} sessions &bull; {c.orders} repeat orders
-                    </div>
-                  </div>
+            {/* Calendar Range & Sync */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center bg-slate-100/90 p-1 rounded-full text-xs">
+                {['7d', '30d', '90d'].map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => handlePresetChange(p)}
+                    className={`px-2.5 py-1 rounded-full uppercase font-semibold transition ${
+                      datePreset === p ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-500'
+                    }`}
+                  >
+                    {p}
+                  </button>
                 ))}
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* TAB F: COUNTRY & DEVICE MATRIX */}
-        {activeTab === 'matrix' && (
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h2 className="font-bold text-sm mb-3">Top Destinations / Countries (GA4)</h2>
-              <div className="divide-y divide-slate-100 text-xs">
-                {matrixData.countries.map(([country, stats]) => (
-                  <div key={country} className="py-2.5 flex justify-between">
-                    <span className="font-medium">{country}</span>
-                    <span>
-                      {stats.sessions} sess &bull; <strong>{stats.orders}</strong> ord &bull;{' '}
-                      <span className="text-emerald-700 font-bold">${stats.revenue.toLocaleString()}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h2 className="font-bold text-sm mb-3">Device Checkout Pass Rate (iOS / Android / Desktop)</h2>
-              <div className="divide-y divide-slate-100 text-xs">
-                {matrixData.devices.map(([device, stats]) => {
-                  const passRate =
-                    stats.checkouts > 0 ? Math.round((stats.orders / stats.checkouts) * 100) : 0;
-                  return (
-                    <div key={device} className="py-2.5 flex justify-between">
-                      <span className="font-medium capitalize">{device}</span>
-                      <span>
-                        {stats.sessions} sess &bull; {stats.checkouts} checkouts &bull;{' '}
-                        <strong className="text-indigo-600">{passRate}% checkout pass</strong>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* BUILDER: CREATE BATCH / QR / LIFECYCLE EMAIL LINKS */}
-        {activeTab === 'builder' && (
-          <div className="grid lg:grid-cols-5 gap-6">
-            <form
-              onSubmit={handleCreateLink}
-              className="lg:col-span-3 bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4"
-            >
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <h2 className="font-bold text-sm">Create Tracked /r/[slug] Link</h2>
-                <div className="flex gap-1.5 flex-wrap">
-                  {[
-                    { label: 'Batch 01 IG', b: 'EZ eSIM', p: 'caption', s: 'instagram', m: 'organic_social', c: 'esim_jp_b01', slug: 'esim-jp-b01-01' },
-                    { label: 'Offline QR', b: 'EZ eSIM', p: 'qr', s: 'booth_qr', m: 'qr', c: 'esim_offline_qr', slug: 'esim-qr-01' },
-                    { label: '30d Win-Back Email', b: 'EZ eSIM', p: 'email', s: 'klaviyo', m: 'email', c: 'winback_30d', slug: 'em-winback-30d' },
-                    { label: 'Top-Up Email', b: 'EZ eSIM', p: 'email', s: 'klaviyo', m: 'email', c: 'topup_flow', slug: 'em-topup-jp' },
-                  ].map((pr) => (
-                    <button
-                      type="button"
-                      key={pr.label}
-                      onClick={() => {
-                        setFormBrand(pr.b);
-                        setFormPlacement(pr.p);
-                        setFormSource(pr.s);
-                        setFormMedium(pr.m);
-                        setFormCampaign(pr.c);
-                        setFormSlug(pr.slug);
-                      }}
-                      className="text-[11px] px-2 py-1 rounded bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 font-medium"
-                    >
-                      {pr.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Brand</label>
-                  <select
-                    value={formBrand}
-                    onChange={(e) => setFormBrand(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
-                  >
-                    <option value="EZ eSIM">EZ eSIM</option>
-                    <option value="EZ Mobile">EZ Mobile</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Surface</label>
-                  <select
-                    value={formPlacement}
-                    onChange={(e) => setFormPlacement(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
-                  >
-                    <option value="caption">Post Caption / Reel</option>
-                    <option value="bio">Profile Bio / Linktree</option>
-                    <option value="qr">Offline QR Code</option>
-                    <option value="email">Lifecycle Email CTA</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Slug (Join Key)</label>
-                  <input
-                    type="text"
-                    required
-                    value={formSlug}
-                    onChange={(e) => setFormSlug(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">utm_source</label>
-                  <input
-                    type="text"
-                    value={formSource}
-                    onChange={(e) => setFormSource(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">utm_medium</label>
-                  <input
-                    type="text"
-                    value={formMedium}
-                    onChange={(e) => setFormMedium(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">utm_campaign</label>
-                  <input
-                    type="text"
-                    value={formCampaign}
-                    onChange={(e) => setFormCampaign(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Destination URL on global-ez.com</label>
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-3 py-1 text-xs">
+                <Calendar className="w-3.5 h-3.5 text-rose-400" />
                 <input
-                  type="url"
-                  required
-                  value={formDestination}
-                  onChange={(e) => setFormDestination(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setDatePreset('custom');
+                    setStartDate(e.target.value);
+                  }}
+                  className="bg-transparent text-slate-700 outline-none text-[11px]"
+                />
+                <span className="text-slate-300">&rarr;</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setDatePreset('custom');
+                    setEndDate(e.target.value);
+                  }}
+                  className="bg-transparent text-slate-700 outline-none text-[11px]"
                 />
               </div>
 
               <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5"
+                onClick={loadLiveData}
+                className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
               >
-                <Sparkles className="w-4 h-4" />
-                {saving ? 'Saving...' : 'Save Trackable Link'}
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingLive ? 'animate-spin' : ''}`} />
+                Refresh
               </button>
-            </form>
-
-            <div className="lg:col-span-2 bg-slate-950 text-white p-6 rounded-xl space-y-4">
-              <h3 className="font-bold text-sm">Generated Short Link</h3>
-              <div className="bg-slate-900 p-4 rounded-lg border border-slate-800 space-y-2">
-                <div className="font-mono text-xs text-indigo-300 break-all">
-                  {originHost}/r/{sanitize(formSlug)}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyText(`${originHost}/r/${sanitize(formSlug)}`, 'new-link')}
-                  className="px-3 py-1.5 bg-indigo-600 rounded text-xs font-medium inline-flex items-center gap-1.5"
-                >
-                  {copiedId === 'new-link' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedId === 'new-link' ? 'Copied' : 'Copy Link'}
-                </button>
-              </div>
-              <p className="text-xs text-slate-400">
-                Use this exact slug (<code>{sanitize(formSlug)}</code>) in your Google Sheet <code>slug</code> column and in your post caption so all 4 data streams join automatically.
-              </p>
             </div>
           </div>
-        )}
-      </main>
+        </header>
 
+        <main className="max-w-6xl w-full mx-auto px-4 sm:px-8 py-7 space-y-7">
+          {/* ================================================================= */}
+          {/* VIEW 1: COMMAND PULSE (EXECUTIVE OVERVIEW)                        */}
+          {/* ================================================================= */}
+          {activeView === 'overview' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900 tracking-tight">Command Pulse</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  How intentional campaigns compare against baseline brand demand on global-ez.com
+                </p>
+              </div>
+
+              {/* 4 Soft KPI Cards (Only on Overview!) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <div className="text-xs font-medium text-slate-400">Total Revenue</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1.5">
+                    ${pulseMetrics.revenue.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-emerald-600 font-medium mt-1">
+                    {pulseMetrics.purchases.toLocaleString()} completed orders
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <div className="text-xs font-medium text-slate-400">Website Sessions</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1.5">
+                    {pulseMetrics.sessions.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-indigo-600 font-medium mt-1">
+                    {pulseMetrics.engaged.toLocaleString()} engaged plan views
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <div className="text-xs font-medium text-slate-400">Full-Price Health</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1.5">
+                    {pulseMetrics.fullPriceRatio}%
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    Orders bought without promo codes
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <div className="text-xs font-medium text-slate-400">Social Views &amp; Clicks</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1.5">
+                    {socialTotals.views.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-rose-500 font-medium mt-1">
+                    {pulseMetrics.totalClicks.toLocaleString()} short link / QR clicks
+                  </div>
+                </div>
+              </div>
+
+              {/* 4-Pillar Acquisition Split Bar */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Marketing Lift vs. &ldquo;Outside&rdquo; Baseline
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Click any pillar below to filter the attribution breakdown
+                    </p>
+                  </div>
+                  {pillarFilter !== 'all' && (
+                    <button
+                      onClick={() => setPillarFilter('all')}
+                      className="text-xs font-semibold text-indigo-600 hover:underline"
+                    >
+                      Show all pillars
+                    </button>
+                  )}
+                </div>
+
+                {/* Stacked Visual Bar */}
+                <div className="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex">
+                  {Object.entries(pulseMetrics.pillars).map(([key, p]) => {
+                    const widthPct = Math.round((p.sessions / pulseMetrics.totalPillarSessions) * 100);
+                    if (widthPct <= 0) return null;
+                    return (
+                      <div
+                        key={key}
+                        style={{ width: `${widthPct}%` }}
+                        className={`${p.color} h-full transition-all duration-500`}
+                        title={`${p.label}: ${widthPct}%`}
+                      />
+                    );
+                  })}
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                  {Object.entries(pulseMetrics.pillars).map(([key, p]) => {
+                    const share = Math.round((p.sessions / pulseMetrics.totalPillarSessions) * 100);
+                    const selected = pillarFilter === key;
+                    return (
+                      <div
+                        key={key}
+                        onClick={() => setPillarFilter(selected ? 'all' : key)}
+                        className={`p-3.5 rounded-xl border cursor-pointer transition ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50/40'
+                            : 'border-slate-100 bg-slate-50/60 hover:border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${p.badge}`}>
+                            {p.label}
+                          </span>
+                          <span className="text-xs font-bold text-slate-400">{share}%</span>
+                        </div>
+                        <div className="text-lg font-bold text-slate-900 mt-2">
+                          {p.sessions.toLocaleString()} <span className="text-xs font-normal text-slate-400">sess</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {p.orders} orders &bull; <strong className="text-emerald-700">${p.revenue.toLocaleString()}</strong>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 5-Stage Customer Journey Funnel + Top Revenue Paths */}
+              <div className="grid lg:grid-cols-5 gap-6">
+                <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">5-Stage Customer Journey</h3>
+                    <p className="text-xs text-slate-400">From first social view to checkout</p>
+                  </div>
+                  <div className="space-y-3.5">
+                    {funnelSteps.map((step) => {
+                      const pct = step.value > 0 ? Math.max(6, Math.round((step.value / maxFunnel) * 100)) : 0;
+                      return (
+                        <div key={step.label}>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="font-medium text-slate-600">{step.label}</span>
+                            <span className="font-bold text-slate-900">{step.value.toLocaleString()}</span>
+                          </div>
+                          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className={`${step.color} h-full rounded-full transition-all duration-500`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                  <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-900">Top Website Traffic &amp; Conversion Paths</h3>
+                      <p className="text-xs text-slate-400">Live &amp; historical GA4 attribution</p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50/70 text-slate-400 uppercase text-[10px]">
+                        <tr>
+                          <th className="py-3 px-4">Source / Medium</th>
+                          <th className="py-3 px-4">Campaign</th>
+                          <th className="py-3 px-4 text-right">Sessions</th>
+                          <th className="py-3 px-4 text-right">Orders</th>
+                          <th className="py-3 px-4 text-right">Revenue</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredJourneys.slice(0, 12).map((j) => (
+                          <tr key={j.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-4 font-semibold text-slate-800">
+                              {j.utm_source} <span className="text-slate-400 font-normal">/ {j.utm_medium}</span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-600">{j.utm_campaign}</td>
+                            <td className="py-3 px-4 text-right font-semibold">{j.sessions.toLocaleString()}</td>
+                            <td className="py-3 px-4 text-right">{j.purchases}</td>
+                            <td className="py-3 px-4 text-right font-bold text-emerald-700">
+                              ${j.revenue.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* VIEW 2: CONTENT & CAMPAIGNS (SOCIAL FEED + GOOGLE SHEET JOIN)     */}
+          {/* ================================================================= */}
+          {activeView === 'content' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">Content &amp; Campaign Studio</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Post views, reach &amp; resonance paired with your Google Sheet creative angles
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search caption or slug..."
+                      className="pl-8 pr-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setShowImportModal(true)}
+                    className="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-rose-500" />
+                    Import TikTok CSV
+                  </button>
+                </div>
+              </div>
+
+              {/* Creative Theme & USP Leaderboard (Google Sheet Join) */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-indigo-500" />
+                      Umbrella Campaign &amp; USP Angle Performance
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Automatically grouped by slug from your <code>2_Social_Batch_Planner</code> sheet
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/70 text-slate-400 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-3 px-4">Umbrella Campaign</th>
+                        <th className="py-3 px-4">USP Angle</th>
+                        <th className="py-3 px-4 text-right">Post Views</th>
+                        <th className="py-3 px-4 text-right">Link Clicks</th>
+                        <th className="py-3 px-4 text-right">Orders</th>
+                        <th className="py-3 px-4 text-right">Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {themeLeaderboard.length > 0 ? (
+                        themeLeaderboard.map((row, i) => (
+                          <tr key={i} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-4 font-bold text-slate-800">{row.theme}</td>
+                            <td className="py-3 px-4">
+                              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+                                {row.usp}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">{row.views.toLocaleString()}</td>
+                            <td className="py-3 px-4 text-right font-semibold">{row.clicks.toLocaleString()}</td>
+                            <td className="py-3 px-4 text-right">{row.orders}</td>
+                            <td className="py-3 px-4 text-right font-bold text-emerald-700">
+                              ${row.revenue.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                            Add <code>GOOGLE_SHEET_PLANNER_CSV_URL</code> in Netlify or create short links to group performance by campaign theme.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Social Post Feed (Instagram, Threads & TikTok) */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Social Content Library ({allSocialPosts.length} Posts)
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Include <code>/r/your-slug</code> in a caption to link views directly to orders
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/70 text-slate-400 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-3 px-4">Brand &amp; Channel</th>
+                        <th className="py-3 px-4">Post Hook / Caption</th>
+                        <th className="py-3 px-4">Linked Slug</th>
+                        <th className="py-3 px-4 text-right">Views</th>
+                        <th className="py-3 px-4 text-right">Engagement</th>
+                        <th className="py-3 px-4 text-right">Resonance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {allSocialPosts.length > 0 ? (
+                        allSocialPosts.map((post) => (
+                          <tr key={post.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    post.brand === 'EZ eSIM'
+                                      ? 'bg-indigo-50 text-indigo-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {post.brand}
+                                </span>
+                                <span className="capitalize text-slate-500 font-medium">
+                                  {post.platform}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 max-w-md">
+                              <div className="truncate text-slate-800 font-medium">
+                                {post.postTitle}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] text-indigo-600">
+                              {post.matchedSlug || '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right font-semibold">
+                              {(post.views || 0).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-right text-slate-600">
+                              {(post.savesShares || 0).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+                                {post.resonanceRate}%
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                            No social posts loaded yet. Click <strong>Refresh</strong> or import a TikTok CSV.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* VIEW 3: AUDIENCE, RETENTION & PROMOS                              */}
+          {/* ================================================================= */}
+          {activeView === 'audience' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                  Audience, Retention &amp; Entry Surfaces
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Where customers enter, how win-back emails perform, and which destinations convert
+                </p>
+              </div>
+
+              {/* Multi-Surface Entry Cards */}
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {surfaceBreakdown.map((s) => (
+                  <div
+                    key={s.label}
+                    className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs"
+                  >
+                    <div className="text-xs font-bold text-slate-800">{s.label}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{s.desc}</div>
+                    <div className="text-2xl font-bold text-slate-900 mt-3">
+                      {s.clicks.toLocaleString()} <span className="text-xs font-normal text-slate-400">clicks</span>
+                    </div>
+                    <div className="text-xs text-emerald-700 font-semibold mt-1">
+                      {s.orders} orders &bull; ${s.revenue.toLocaleString()}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Retention & Email Win-Back Cohorts */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Customer Retention &amp; Email Win-Back Cohorts
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Repeat travelers, /topup orders, and 30d / 60d / 90d lifecycle win-backs
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
+                      Returning Orders: {retentionStats.returningTotals.orders}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                      Top-Up Orders: {retentionStats.topUps.orders}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-4">
+                  {retentionStats.cohorts.map((c) => (
+                    <div
+                      key={c.label}
+                      className="p-4 rounded-xl bg-[#FAF9F6] border border-slate-200/70"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-800">{c.label}</span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200">
+                          {c.tag}
+                        </span>
+                      </div>
+                      <div className="text-xl font-bold text-slate-900 mt-2">
+                        ${c.revenue.toLocaleString()}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-1">
+                        {c.sessions} sessions &bull; {c.orders} repeat orders
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Destination, Device & Vouchers 3-Column Matrix */}
+              <div className="grid lg:grid-cols-3 gap-6">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <h3 className="font-bold text-sm text-slate-900 mb-3">Top Countries</h3>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {matrixData.countries.map(([country, stats]) => (
+                      <div key={country} className="py-2.5 flex justify-between">
+                        <span className="font-medium text-slate-700">{country}</span>
+                        <span>
+                          <strong>{stats.sessions}</strong> sess &bull;{' '}
+                          <span className="text-emerald-700 font-bold">{stats.orders} ord</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <h3 className="font-bold text-sm text-slate-900 mb-3">Device Pass Rate</h3>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {matrixData.devices.map(([device, stats]) => {
+                      const pass =
+                        stats.checkouts > 0 ? Math.round((stats.orders / stats.checkouts) * 100) : 0;
+                      return (
+                        <div key={device} className="py-2.5 flex justify-between">
+                          <span className="font-medium capitalize text-slate-700">{device}</span>
+                          <span>
+                            {stats.sessions} sess &bull;{' '}
+                            <strong className="text-indigo-600">{pass}% checkout</strong>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <h3 className="font-bold text-sm text-slate-900 mb-3 flex items-center gap-1.5">
+                    <Ticket className="w-4 h-4 text-rose-500" />
+                    Promo Vouchers Used
+                  </h3>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {vouchers.length > 0 ? (
+                      vouchers.map((v, idx) => (
+                        <div key={idx} className="py-2.5 flex justify-between">
+                          <span className="font-mono font-bold text-indigo-600">{v.code}</span>
+                          <span>
+                            {v.uses} uses &bull;{' '}
+                            <strong className="text-emerald-700">${v.revenue.toLocaleString()}</strong>
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="py-6 text-center text-slate-400">
+                        {pulseMetrics.fullPriceRatio}% full-price orders (no vouchers used).
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* VIEW 4: LINKS & QR STUDIO                                         */}
+          {/* ================================================================= */}
+          {activeView === 'links' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900 tracking-tight">Links &amp; QR Studio</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Create smart short links that automatically join your Google Sheet, social posts, and GA4 revenue
+                </p>
+              </div>
+
+              <div className="grid lg:grid-cols-5 gap-6">
+                <form
+                  onSubmit={handleCreateLink}
+                  className="lg:col-span-3 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-xs font-bold text-slate-800">Quick Presets</span>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {[
+                        { label: 'IG Reel', b: 'EZ eSIM', p: 'caption', s: 'instagram', m: 'organic_social', c: 'esim_jp_b01', slug: 'esim-jp-b01-01' },
+                        { label: 'Bio Link', b: 'EZ Mobile', p: 'bio', s: 'instagram', m: 'organic_social', c: 'ezm_always_on', slug: 'ezm-ig-bio' },
+                        { label: 'Booth QR', b: 'EZ eSIM', p: 'qr', s: 'booth_qr', m: 'qr', c: 'esim_offline_qr', slug: 'esim-qr-01' },
+                        { label: '30d Win-Back', b: 'EZ eSIM', p: 'email', s: 'email_flow', m: 'email', c: 'winback_30d', slug: 'em-winback-30d' },
+                      ].map((pr) => (
+                        <button
+                          type="button"
+                          key={pr.label}
+                          onClick={() => {
+                            setFormBrand(pr.b);
+                            setFormPlacement(pr.p);
+                            setFormSource(pr.s);
+                            setFormMedium(pr.m);
+                            setFormCampaign(pr.c);
+                            setFormSlug(pr.slug);
+                          }}
+                          className="text-[11px] px-3 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 font-semibold transition"
+                        >
+                          {pr.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Brand</label>
+                      <select
+                        value={formBrand}
+                        onChange={(e) => setFormBrand(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium"
+                      >
+                        <option value="EZ eSIM">EZ eSIM</option>
+                        <option value="EZ Mobile">EZ Mobile</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Placement</label>
+                      <select
+                        value={formPlacement}
+                        onChange={(e) => setFormPlacement(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium"
+                      >
+                        <option value="caption">Post Caption / Reel</option>
+                        <option value="bio">Profile Bio / Linktree</option>
+                        <option value="qr">Offline QR / Flyer</option>
+                        <option value="email">Lifecycle Email CTA</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Slug (Join Key)</label>
+                      <input
+                        type="text"
+                        required
+                        value={formSlug}
+                        onChange={(e) => setFormSlug(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Channel Source</label>
+                      <input
+                        type="text"
+                        value={formSource}
+                        onChange={(e) => setFormSource(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Medium</label>
+                      <input
+                        type="text"
+                        value={formMedium}
+                        onChange={(e) => setFormMedium(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Campaign</label>
+                      <input
+                        type="text"
+                        value={formCampaign}
+                        onChange={(e) => setFormCampaign(e.target.value)}
+                        className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Landing Page on global-ez.com
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={formDestination}
+                      onChange={(e) => setFormDestination(e.target.value)}
+                      className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {saving ? 'Creating Link...' : 'Generate Trackable Link'}
+                  </button>
+                </form>
+
+                {/* Preview Card */}
+                <div className="lg:col-span-2 bg-gradient-to-br from-indigo-50 via-white to-rose-50 p-6 rounded-2xl border border-indigo-100 flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                      Ready to Share
+                    </span>
+                    <h3 className="font-bold text-base text-slate-900">Your Smart Campaign Link</h3>
+                    <div className="bg-white p-3.5 rounded-xl border border-indigo-100 font-mono text-xs text-indigo-700 break-all shadow-2xs">
+                      {originHost}/r/{sanitize(formSlug)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(`${originHost}/r/${sanitize(formSlug)}`, 'preview')}
+                      className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      {copiedId === 'preview' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedId === 'preview' ? 'Copied to Clipboard' : 'Copy Short Link'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Paste <strong>/r/{sanitize(formSlug)}</strong> into your post caption and match the slug in your Google Sheet to connect views, clicks, and sales automatically.
+                  </p>
+                </div>
+              </div>
+
+              {/* Active Links Directory */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                <div className="p-5 border-b border-slate-100">
+                  <h3 className="font-bold text-sm text-slate-900">Active Links &amp; QR Directory ({links.length})</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/70 text-slate-400 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-3 px-4">Brand</th>
+                        <th className="py-3 px-4">Short URL</th>
+                        <th className="py-3 px-4">Campaign &amp; Surface</th>
+                        <th className="py-3 px-4 text-right">Clicks / Scans</th>
+                        <th className="py-3 px-4 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {links.length > 0 ? (
+                        links.map((l) => {
+                          const full = `${originHost}/r/${l.slug}`;
+                          return (
+                            <tr key={l.id} className="hover:bg-slate-50/70">
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    l.brand === 'EZ eSIM'
+                                      ? 'bg-indigo-50 text-indigo-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {l.brand}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-mono text-indigo-600 font-medium">
+                                /r/{l.slug}
+                              </td>
+                              <td className="py-3 px-4 text-slate-600">
+                                {l.utm_campaign} &bull; <span className="capitalize">{l.placement}</span>
+                              </td>
+                              <td className="py-3 px-4 text-right font-bold text-slate-900">
+                                {(l.clicks || 0).toLocaleString()}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <button
+                                  onClick={() => copyText(full, l.id)}
+                                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                                >
+                                  {copiedId === l.id ? <Check className="w-3 h-3 text-emerald-600" /> : <ArrowUpRight className="w-3 h-3" />}
+                                  {copiedId === l.id ? 'Copied' : 'Copy'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-400">
+                            No short links created yet. Use the form above to generate your first link!
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* TIKTOK / SOCIAL CSV IMPORT MODAL */}
       {showImportModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4">
-            <h3 className="font-bold text-sm">Import TikTok / Social CSV (Joined by Slug)</h3>
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-slate-100">
+            <h3 className="font-bold text-base text-slate-900">Import TikTok or Social CSV</h3>
             <p className="text-xs text-slate-500">
-              Columns: <code>brand,platform,slug,postTitle,views,reach,savesShares</code>
+              Paste rows using columns: <code>brand,platform,slug,postTitle,views,reach,savesShares</code>
             </p>
             <textarea
               rows={5}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               placeholder={`brand,platform,slug,postTitle,views,reach,savesShares\nEZ eSIM,tiktok,esim-jp-b01-01,Japan Airport Landing Reel,42000,38000,1850`}
-              className="w-full border border-slate-300 rounded-lg p-3 text-xs font-mono"
+              className="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl p-3 text-xs font-mono outline-none focus:border-indigo-400"
             />
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowImportModal(false)}
-                className="px-3 py-1.5 text-xs text-slate-600"
+                className="px-4 py-2 rounded-full text-xs font-semibold text-slate-500 hover:bg-slate-100"
               >
                 Cancel
               </button>
               <button
                 onClick={handleImportCsv}
-                className="px-4 py-1.5 text-xs bg-indigo-600 text-white rounded-lg font-semibold"
+                className="px-5 py-2 rounded-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
               >
-                Import
+                Import Posts
               </button>
             </div>
           </div>
