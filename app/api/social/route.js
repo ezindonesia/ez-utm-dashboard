@@ -6,7 +6,7 @@ async function fetchInstagramBrand(brand, userId, token) {
   if (!userId || !token) return [];
   try {
     const mediaRes = await fetch(
-      `https://graph.facebook.com/v21.0/${userId}/media?fields=id,caption,media_type,timestamp,like_count,comments_count,insights.metric(views,reach,saved,shares)&limit=25&access_token=${token}`,
+      `https://graph.instagram.com/v21.0/${userId}/media?fields=id,caption,media_type,timestamp,like_count,comments_count,insights.metric(views,reach,saved,shares)&limit=25&access_token=${token}`,
       { cache: 'no-store' }
     );
     const json = await mediaRes.json();
