@@ -48,7 +48,9 @@ export default function UTMFunnelDashboard() {
   const [journeyPaths, setJourneyPaths] = useState([]);
   const [audienceSegments, setAudienceSegments] = useState([]);
   const [vouchers, setVouchers] = useState([]);
-  const [socialContent, setSocialContent] = useState([]);
+  const [liveSocialPosts, setLiveSocialPosts] = useState([]);
+  const [csvSocialPosts, setCsvSocialPosts] = useState([]);
+  const [connectedSocial, setConnectedSocial] = useState({});
 
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [loadingLive, setLoadingLive] = useState(true);
@@ -128,12 +130,21 @@ export default function UTMFunnelDashboard() {
   const loadLiveData = useCallback(async () => {
     setLoadingLive(true);
     try {
-      const [linksRes, ga4Res] = await Promise.all([
+      const [linksRes, ga4Res, socialRes] = await Promise.all([
         fetch('/api/links', { cache: 'no-store' }),
         fetch(`/api/ga4?startDate=${startDate}&endDate=${endDate}`, { cache: 'no-store' }),
+        fetch('/api/social', { cache: 'no-store' }),
       ]);
       const linksData = await linksRes.json();
       const ga4Data = await ga4Res.json();
+      const socialData = await socialRes.json();
+
+      if (Array.isArray(socialData.items)) {
+        setLiveSocialPosts(socialData.items);
+      }
+      if (socialData.connectedPlatforms) {
+        setConnectedSocial(socialData.connectedPlatforms);
+      }
 
       const hasSupabase = Array.isArray(linksData.links) && linksData.links.length > 0;
       const hasGa4Traffic = Array.isArray(ga4Data.trafficRows) && ga4Data.trafficRows.length > 0;
@@ -363,6 +374,12 @@ export default function UTMFunnelDashboard() {
     });
   }, [links, brandFilter, pillarFilter]);
 
+  const combinedSocialContent = useMemo(() => {
+    return [...liveSocialPosts, ...csvSocialPosts]
+      .filter((item) => brandFilter === 'All' || item.brand === brandFilter)
+      .sort((a, b) => b.views - a.views);
+  }, [liveSocialPosts, csvSocialPosts, brandFilter]);
+
   const pillarComparison = useMemo(() => {
     const base = {
       paid: { label: '1. Paid Ads (Meta / TikTok / Google)', sessions: 0, engaged: 0, checkouts: 0, purchases: 0, revenue: 0 },
@@ -467,7 +484,7 @@ export default function UTMFunnelDashboard() {
         const eNum = Number(savesShares) || 0;
         const cNum = Number(clicks) || 0;
         return {
-          id: `soc-${Date.now()}-${idx}`,
+          id: `soc-csv-${Date.now()}-${idx}`,
           brand: brand || 'EZ Mobile',
           platform,
           postTitle: postTitle || `Post #${idx + 1}`,
@@ -482,7 +499,7 @@ export default function UTMFunnelDashboard() {
       .filter(Boolean);
 
     if (imported.length > 0) {
-      setSocialContent((prev) => [...imported, ...prev]);
+      setCsvSocialPosts((prev) => [...imported, ...prev]);
       setActiveTab('audience');
     }
     setImportText('');
@@ -1046,13 +1063,30 @@ export default function UTMFunnelDashboard() {
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+              <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-bold text-base">
-                    Content Resonance Scorecard (Social Views & Reach &rarr; Clicks)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Upload TikTok Studio or Meta Business Suite CSVs to evaluate which posts resonated best
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold text-base">
+                      Content Resonance Scorecard (Social Views &amp; Reach &rarr; Clicks)
+                    </h3>
+                    {connectedSocial.igMobile && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                        IG Mobile Live
+                      </span>
+                    )}
+                    {connectedSocial.igEsim && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                        IG eSIM Live
+                      </span>
+                    )}
+                    {connectedSocial.threadsEsim && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                        Threads eSIM Live
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Live Instagram &amp; Threads API posts paired with TikTok / Meta CSV uploads
                   </p>
                 </div>
                 <button
@@ -1077,8 +1111,8 @@ export default function UTMFunnelDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {socialContent.length > 0 ? (
-                      socialContent.map((item) => (
+                    {combinedSocialContent.length > 0 ? (
+                      combinedSocialContent.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50">
                           <td className="py-3 px-4 font-semibold">
                             {item.brand} &bull; <span className="capitalize">{item.platform}</span>
@@ -1096,7 +1130,7 @@ export default function UTMFunnelDashboard() {
                     ) : (
                       <tr>
                         <td colSpan={7} className="py-8 text-center text-slate-400">
-                          Click <strong>Upload Social CSV</strong> to import TikTok, Instagram, or Threads views and reach for EZ Mobile & EZ eSIM.
+                          Save your Instagram &amp; Threads tokens in Netlify and click <strong>Sync</strong>, or click <strong>Upload Social CSV</strong> to import TikTok views and reach.
                         </td>
                       </tr>
                     )}
